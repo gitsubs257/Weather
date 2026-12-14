@@ -1,6 +1,7 @@
 const GEOCODING_API = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_API = 'https://api.open-meteo.com/v1/forecast';
 const REVERSE_GEO_API = 'https://nominatim.openstreetmap.org/reverse';
+const NOMINATIM_SEARCH_API = 'https://nominatim.openstreetmap.org/search';
 
 const STORAGE_UNIT_KEY = 'skycast_unit';
 const STORAGE_RECENT_KEY = 'skycast_recent_cities';
@@ -18,6 +19,7 @@ const state = {
 
 const els = {
   searchForm: document.getElementById('search-form'),
+  countrySelect: document.getElementById('country-select'),
   cityInput: document.getElementById('city-input'),
   suggestions: document.getElementById('suggestions'),
   geoBtn: document.getElementById('geo-btn'),
@@ -147,18 +149,93 @@ function applyTheme(themeClass) {
   document.body.className = themeClass;
 }
 
-async function searchCities(query) {
-  const url = `${GEOCODING_API}?name=${encodeURIComponent(query)}&count=6&language=en&format=json`;
-  const res = await fetch(url);
+function isPostalCodeQuery(query) {
+  const trimmed = query.trim();
+  // Purely numeric / hyphenated PIN or ZIP codes (e.g. 600001, 10001, 10001-1234, 100-0001)
+  if (/^\d{3,10}([-\s]\d{2,6})?$/.test(trimmed)) return true;
+  // Alphanumeric postal codes with at least one digit (e.g. SW1A 1AA, M5V 3L9)
+  return /^[A-Za-z0-9]{2,5}[\s-][A-Za-z0-9]{2,5}$/.test(trimmed) && /\d/.test(trimmed);
+}
+
+function mapNominatimResult(item, postalFallback = '') {
+  const addr = item.address || {};
+  const place =
+    addr.city ||
+    addr.town ||
+    addr.village ||
+    addr.suburb ||
+    addr.county ||
+    addr.state_district ||
+    item.name ||
+    '';
+  const postcode = addr.postcode || postalFallback;
+  const name = place && postcode && !place.includes(postcode)
+    ? `${place} (${postcode})`
+    : place || postcode || item.display_name.split(',')[0];
+
+  return {
+    name,
+    admin1: addr.state || addr.region || '',
+    country: addr.country || '',
+    latitude: parseFloat(item.lat),
+    longitude: parseFloat(item.lon),
+  };
+}
+
+async function searchNominatim(paramsObj, postalFallback = '') {
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    addressdetails: '1',
+    limit: '6',
+    ...paramsObj,
+  });
+  const res = await fetch(`${NOMINATIM_SEARCH_API}?${params.toString()}`);
+  if (!res.ok) throw new Error('Postal geocoding service unavailable');
+  const data = await res.json();
+  return (data || []).map((item) => mapNominatimResult(item, postalFallback));
+}
+
+async function searchCities(query, countryCode = '') {
+  const trimmed = query.trim();
+  const ccLower = countryCode ? countryCode.toLowerCase() : '';
+
+  if (isPostalCodeQuery(trimmed)) {
+    const postalParams = { postalcode: trimmed };
+    if (ccLower) postalParams.countrycodes = ccLower;
+    const postalResults = await searchNominatim(postalParams, trimmed);
+    if (postalResults.length) return postalResults;
+
+    // Fallback to free-text Nominatim query if structured postalcode returns empty
+    const qParams = { q: trimmed };
+    if (ccLower) qParams.countrycodes = ccLower;
+    return searchNominatim(qParams, trimmed);
+  }
+
+  const params = new URLSearchParams({
+    name: trimmed,
+    count: '6',
+    language: 'en',
+    format: 'json',
+  });
+  if (countryCode) params.set('countryCode', countryCode);
+
+  const res = await fetch(`${GEOCODING_API}?${params.toString()}`);
   if (!res.ok) throw new Error('Geocoding service unavailable');
   const data = await res.json();
-  return (data.results || []).map((item) => ({
+  const results = (data.results || []).map((item) => ({
     name: item.name,
     admin1: item.admin1 || '',
     country: item.country || '',
     latitude: item.latitude,
     longitude: item.longitude,
   }));
+
+  if (results.length) return results;
+
+  // Fallback to Nominatim for localities/towns not indexed in Open-Meteo
+  const fallbackParams = { q: trimmed };
+  if (ccLower) fallbackParams.countrycodes = ccLower;
+  return searchNominatim(fallbackParams);
 }
 
 async function fetchForecast(lat, lon) {
@@ -311,8 +388,9 @@ function renderDaily(daily) {
 
 // Event Listeners
 let debounceTimer = null;
-els.cityInput.addEventListener('input', () => {
+function triggerSuggestionSearch() {
   const query = els.cityInput.value.trim();
+  const countryCode = els.countrySelect.value;
   clearTimeout(debounceTimer);
   if (query.length < 2) {
     els.suggestions.hidden = true;
@@ -321,7 +399,7 @@ els.cityInput.addEventListener('input', () => {
 
   debounceTimer = setTimeout(async () => {
     try {
-      const results = await searchCities(query);
+      const results = await searchCities(query, countryCode);
       if (!results.length) {
         els.suggestions.hidden = true;
         return;
@@ -329,8 +407,12 @@ els.cityInput.addEventListener('input', () => {
       els.suggestions.innerHTML = '';
       results.forEach((loc) => {
         const li = document.createElement('li');
-        const sub = [loc.admin1, loc.country].filter(Boolean).join(', ');
-        li.innerHTML = `<span>${loc.name}</span><span class="suggestion-sub">${sub}</span>`;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = loc.name;
+        const subSpan = document.createElement('span');
+        subSpan.className = 'suggestion-sub';
+        subSpan.textContent = [loc.admin1, loc.country].filter(Boolean).join(', ');
+        li.append(nameSpan, subSpan);
         li.addEventListener('click', () => {
           stopDeviceTracking();
           els.cityInput.value = loc.name;
@@ -343,7 +425,10 @@ els.cityInput.addEventListener('input', () => {
       els.suggestions.hidden = true;
     }
   }, 260);
-});
+}
+
+els.cityInput.addEventListener('input', triggerSuggestionSearch);
+els.countrySelect.addEventListener('change', triggerSuggestionSearch);
 
 document.addEventListener('click', (e) => {
   if (!els.searchForm.contains(e.target)) {
@@ -354,13 +439,14 @@ document.addEventListener('click', (e) => {
 els.searchForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const query = els.cityInput.value.trim();
+  const countryCode = els.countrySelect.value;
   if (!query) return;
 
   showStatus(`Searching for "${query}"...`);
   try {
-    const results = await searchCities(query);
+    const results = await searchCities(query, countryCode);
     if (!results.length) {
-      showStatus(`No matching city found for "${query}". Try another name.`, true);
+      showStatus(`No matching city or PIN/ZIP code found for "${query}".`, true);
       return;
     }
     stopDeviceTracking();

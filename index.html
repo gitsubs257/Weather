@@ -26,11 +26,34 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
+          <select id="country-select" class="country-select" aria-label="Filter by country">
+            <option value="">All Countries</option>
+            <option value="IN">India (IN)</option>
+            <option value="US">United States (US)</option>
+            <option value="GB">United Kingdom (GB)</option>
+            <option value="CA">Canada (CA)</option>
+            <option value="AU">Australia (AU)</option>
+            <option value="DE">Germany (DE)</option>
+            <option value="FR">France (FR)</option>
+            <option value="JP">Japan (JP)</option>
+            <option value="SG">Singapore (SG)</option>
+            <option value="AE">UAE (AE)</option>
+            <option value="BR">Brazil (BR)</option>
+            <option value="IT">Italy (IT)</option>
+            <option value="ES">Spain (ES)</option>
+            <option value="NL">Netherlands (NL)</option>
+            <option value="MX">Mexico (MX)</option>
+            <option value="ZA">South Africa (ZA)</option>
+            <option value="KR">South Korea (KR)</option>
+            <option value="NZ">New Zealand (NZ)</option>
+            <option value="IE">Ireland (IE)</option>
+            <option value="CH">Switzerland (CH)</option>
+          </select>
           <input
             type="text"
             id="city-input"
-            placeholder="Search city (e.g., Tokyo, London, New York)..."
-            aria-label="Search city"
+            placeholder="City or PIN / ZIP code..."
+            aria-label="Search city, PIN code, or ZIP code"
           />
           <button type="submit" class="search-btn">Search</button>
           <ul class="suggestions" id="suggestions" role="listbox" hidden></ul>

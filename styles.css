@@ -79,8 +79,8 @@ body.theme-storm {
 
 .search-form {
   flex: 1;
-  min-width: 240px;
-  max-width: 460px;
+  min-width: 260px;
+  max-width: 560px;
 }
 
 .search-input-wrap {
@@ -99,6 +99,26 @@ body.theme-storm {
   height: 18px;
   color: var(--text-muted);
   flex-shrink: 0;
+}
+
+.country-select {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--card-border);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  padding: 6px 8px;
+  margin-left: 4px;
+  max-width: 132px;
+  outline: none;
+  cursor: pointer;
+}
+
+.country-select option {
+  background: #0f172a;
+  color: #f8fafc;
 }
 
 .search-input-wrap input {
